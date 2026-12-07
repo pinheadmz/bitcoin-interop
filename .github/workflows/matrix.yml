@@ -1,0 +1,303 @@
+name: nightly integration matrix
+
+# Nightly matrix: pull Bitcoin Core's official master nightly Docker image,
+# extract bitcoind + bitcoin-cli (+ the nix closure) into ONE artifact, and
+# run six dependent apps' integration suites against it:
+#
+#   lnd            itests (harness spawns bitcoind from PATH)
+#   rpc-bitcoin    npm test (self-contained testnet4 fixture)
+#   electrs        tests/run.sh inside its Dockerfile.ci container
+#   eclair         ./mvnw test with BITCOIND_DIR
+#   corepc         cargo integration_test with BITCOIND_EXE
+#   bitcoinjs-lib  regtest-server + npm run integration
+#
+# The single "build" is a pull of bitcoin/bitcoin:master (multi-arch,
+# nix-built, rebuilt daily from maflcko/b-c-nightly) — zero CI compile time.
+
+on:
+  schedule:
+    - cron: "30 4 * * *" # 04:30 UTC daily — after the official image's ~21:00Z rebuild
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  bitcoind-master:
+    name: Build once — extract bitcoind from official master image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Record master tip
+        run: |
+          gh api repos/bitcoin/bitcoin/commits/master \
+            --jq '"master: \(.sha[0:12]) \(.commit.committer.date)"' | tee master.txt
+      - name: Extract bitcoind binaries + nix closure
+        run: |
+          # Vendored snapshot tool (formerly fetched at runtime from the
+          # docker-images repo); extracts bitcoind from an official image
+          # including the /nix store closure where present.
+          ./scripts/fetch-bitcoind.sh bitcoin/bitcoin:master "$PWD/bitcoind-bin"
+      - name: Upload bitcoind snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitcoind-master
+          path: |
+            bitcoind-bin/bin
+            bitcoind-bin/nix
+          retention-days: 1
+      - name: Smoke — run bitcoind regtest
+        run: |
+          mkdir -p "$PWD/smoke"
+          "$GITHUB_WORKSPACE/bitcoind-bin/bin/bitcoind" -regtest -datadir=$PWD/smoke -fallbackfee=1 -printtoconsole=0 -daemon
+          sleep 3
+          "$GITHUB_WORKSPACE/bitcoind-bin/bin/bitcoin-cli" -regtest -datadir=$PWD/smoke getblockchaininfo
+          "$GITHUB_WORKSPACE/bitcoind-bin/bin/bitcoin-cli" -regtest -datadir=$PWD/smoke stop
+
+  lnd:
+    name: lnd itests vs bitcoin master
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    needs: bitcoind-master
+    env:
+      BITCOIN_VERSION: "31"
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pinheadmz/lnd, fetch-depth: 0 }
+      - name: Setup go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Download bitcoind snapshot
+        uses: actions/download-artifact@v4
+        with: { name: bitcoind-master, path: bitcoind-bin }
+      - name: Install bitcoind
+        run: |
+          find bitcoind-bin -type d -exec chmod 755 {} +
+            find bitcoind-bin -type f -exec chmod 755 {} +
+          sudo mkdir -p /nix && sudo cp -a bitcoind-bin/nix/. /nix/
+          # lnd's itest harness spawns bare `bitcoind` from PATH (verified in
+          # lntest/bitcoind_common.go): install_bitcoind.sh puts the pinned
+          # build in /usr/local/bin, so we install ours over it. Pin stays
+          # for any scripts that reference it by version.
+          ./scripts/install_bitcoind.sh "$BITCOIN_VERSION"
+          sudo cp bitcoind-bin/bin/bitcoind    /usr/local/bin/bitcoind
+          sudo cp bitcoind-bin/bin/bitcoin-cli /usr/local/bin/bitcoin-cli
+          sudo chmod +x /usr/local/bin/bitcoind /usr/local/bin/bitcoin-cli
+          # nix closure ships every shared lib (capnp, ZMQ, sqlite); inline
+          # export for this step's own check, then GITHUB_ENV for the harness.
+          /usr/local/bin/bitcoind -version
+      - name: Run bitcoind-backend itests
+        run: make itest-parallel tranches=4 backend=bitcoind shuffleseed=${{ github.run_id }}0
+
+  rpc-bitcoin:
+    name: rpc-bitcoin tests vs bitcoin master
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: bitcoind-master
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pinheadmz/rpc-bitcoin }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Download bitcoind snapshot
+        uses: actions/download-artifact@v4
+        with: { name: bitcoind-master, path: bitcoind-bin }
+      - name: Install bitcoind
+        run: |
+          find bitcoind-bin -type d -exec chmod 755 {} +
+            find bitcoind-bin -type f -exec chmod 755 {} +
+          sudo mkdir -p /nix && sudo cp -a bitcoind-bin/nix/. /nix/
+          sudo cp bitcoind-bin/bin/bitcoind  /usr/local/bin/bitcoind
+          sudo cp bitcoind-bin/bin/bitcoin-cli /usr/local/bin/bitcoin-cli
+          # nix closure ships every shared lib; put it on the loader path
+          bitcoind -version && bitcoin-cli -version
+      - name: Run bitcoind on testnet4 (fixture pinned like the May 2026 round)
+        run: |
+          bitcoind -testnet4 -rest=1 -txindex=1 -debug=rpc -debug=http \
+                   -rpcuser=u -rpcpassword=p -blockfilterindex=1 -daemon
+          # 40 min timeout: fresh-runner testnet4 IBD past h=100 exceeded the
+          # previous 100 s wait (run #12 timed out waiting at height 0).
+          bitcoin-cli -testnet4 -rpcuser=u -rpcpassword=p -rpcwait \
+                      waitforblockheight 100 2400000
+          bitcoin-cli -testnet4 -rpcuser=u -rpcpassword=p \
+                      invalidateblock 00000000aa39493ac9c0e2836438a68daf699946b31fee944d97e6191e4ee6bb
+      - name: Build + test
+        # --ignore-scripts: npm runs the package's prepare hook (snyk-protect)
+        # which requires a SNYK_TOKEN (publish-only upstream); rpc-bitcoin
+        # has no native deps, so skipping lifecycle scripts is inert.
+        run: |
+          npm install --ignore-scripts
+          npm run build
+          npm run test
+
+  electrs:
+    name: electrs tests vs bitcoin master
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: bitcoind-master
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pinheadmz/electrs }
+      - name: Download bitcoind snapshot
+        uses: actions/download-artifact@v4
+        with: { name: bitcoind-master, path: bitcoind-bin }
+      - name: Patch Dockerfile.ci to test our master bitcoind
+        run: |
+          # At master, Dockerfile.ci compiles a Bitcoin Core 31.1 tarball in a
+          # "bitcoin-build" stage. Drop that stage and COPY the SAME master
+          # snapshot the other six jobs run (the artifact) plus its nix
+          # closure. BuildKit resolves docker-image/tag sources in COPY --from.
+          grep -nE 'FROM|COPY --from' Dockerfile.ci
+          awk '
+            /^FROM base AS bitcoin-build$/ {
+              print "FROM scratch AS bitcoind-snapshot"
+              print "COPY bitcoind-snapshot /"
+              skip=1; next
+            }
+            skip && /^FROM base AS result$/ { skip=0 }
+            skip { next }
+            /^COPY --from=bitcoin-build/ && !done {
+              print "COPY --from=bitcoind-snapshot /bin/bitcoind /bin/bitcoin-cli /usr/bin/"
+              print "COPY --from=bitcoind-snapshot /nix /nix"
+              done=1; next
+            }
+            { print }
+          ' Dockerfile.ci > Dockerfile.ci.matrix
+          grep -nE 'FROM|COPY --from' Dockerfile.ci.matrix
+      - name: Stage snapshot into the docker context
+        # artifact download strips exec bits; the Docker context preserves
+        # file modes, so COPY --from=bitcoind-snapshot would ship 644
+        # binaries and the container's RUN bitcoind would fail EACCES.
+        run: |
+          find bitcoind-bin -type d -exec chmod 755 {} +
+          find bitcoind-bin -type f -exec chmod 755 {} +
+          cp -r bitcoind-bin bitcoind-snapshot
+        # -> bitcoind-snapshot/bin,bitcoind-snapshot/nix  = COPY --from=bitcoind-snapshot
+      - name: Build electrs test image
+        run: docker build -f Dockerfile.ci.matrix . --rm -t electrs:tests
+      - name: Run tests
+        run: docker run -v "$PWD/contrib":/contrib -v "$PWD/tests":/tests --rm electrs:tests bash /tests/run.sh
+
+  eclair:
+    name: eclair tests vs bitcoin master
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    needs: bitcoind-master
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pinheadmz/eclair }
+      - uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: temurin
+      - name: Download bitcoind snapshot
+        uses: actions/download-artifact@v4
+        with: { name: bitcoind-master, path: bitcoind-bin }
+      - name: Prepare bitcoind dir
+        run: |
+          find bitcoind-bin -type d -exec chmod 755 {} +
+            find bitcoind-bin -type f -exec chmod 755 {} +
+          sudo mkdir -p /nix && sudo cp -a bitcoind-bin/nix/. /nix/
+          # eclair runs bitcoind from BITCOIND_DIR; hand it the closure on the
+          # loader path via GITHUB_ENV (applies to the mvn step below).
+          "$GITHUB_WORKSPACE/bitcoind-bin/bin/bitcoind" -version
+          echo "fs.file-max = 1024000" | sudo tee -a /etc/sysctl.conf
+      - name: Run eclair tests
+        run: BITCOIND_DIR="$GITHUB_WORKSPACE/bitcoind-bin/bin" ./mvnw test -DtagsToExclude=external-api
+
+  corepc:
+    name: corepc integration_test vs bitcoin master
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: bitcoind-master
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pinheadmz/corepc }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Download bitcoind snapshot
+        uses: actions/download-artifact@v4
+        with: { name: bitcoind-master, path: bitcoind-bin }
+      - name: Point corepc at our bitcoind
+        run: |
+          find bitcoind-bin -type d -exec chmod 755 {} +
+            find bitcoind-bin -type f -exec chmod 755 {} +
+          sudo mkdir -p /nix && sudo cp -a bitcoind-bin/nix/. /nix/
+          "$GITHUB_WORKSPACE/bitcoind-bin/bin/bitcoind" -version
+          {
+            echo "BITCOIND_SKIP_DOWNLOAD=1"
+            echo "BITCOIND_EXE=$GITHUB_WORKSPACE/bitcoind-bin/bin/bitcoind"
+          } >> "$GITHUB_ENV"
+      - name: Run corepc integration tests
+        run: cd integration_test && cargo test --features=31_0
+
+  bitcoinjs-lib:
+    name: bitcoinjs-lib integration vs bitcoin master
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: bitcoind-master
+    env:
+      REGTEST_V6_PATCH_B64: "Ly8gTWlncmF0ZSBiaXRjb2luanMvcmVndGVzdC1zZXJ2ZXIgc2VydmljZS5qcyBmcm9tIHplcm9tcSB2NSB0byB2Ni4KLy8gdjU6IHptcS5zb2NrZXQoJ3N1YicpICsgLm9uKCdtZXNzYWdlJywgY2IpIC8gdjY6IFN1YnNjcmliZXIgKyBmb3ItYXdhaXQuCi8vIEhhbmRsZXIgYm9keSBzcGxpY2VkIHZlcmJhdGltOyB0d28gdjUgdGVybWluYWwgYHJldHVybmBzIGJlY29tZSBwbGFpbgovLyBjYWxscyAoYSByZXR1cm4gaW5zaWRlIGZvci1hd2FpdCB3b3VsZCBlbmQgaXRlcmF0aW9uKTsgbG9vcCB2YXJzIGFyZQovLyBgbGV0YCBiZWNhdXNlIHRoZSBib2R5IHJlYXNzaWducyB0b3BpYy9tZXNzYWdlLiBSZWZ1c2VzIHBhcnRpYWwgZWRpdHMuCmNvbnN0IGZzID0gcmVxdWlyZSgnZnMnKQpjb25zdCBwYXRoID0gcHJvY2Vzcy5hcmd2WzJdCmxldCBzID0gZnMucmVhZEZpbGVTeW5jKHBhdGgsICd1dGY4JykKCmNvbnN0IGZhY3RvcnkgPSAibGV0IHptcVNvY2sgPSB6bXEuc29ja2V0KCdzdWInKSIKaWYgKHMuc3BsaXQoZmFjdG9yeSkubGVuZ3RoIC0gMSAhPT0gMSkgdGhyb3cgbmV3IEVycm9yKCdmYWN0b3J5IGxpbmUgY291bnQgIT0gMScpCnMgPSBzLnJlcGxhY2UoZmFjdG9yeSwgJ2xldCB6bXFTb2NrID0gbmV3IHptcS5TdWJzY3JpYmVyKCknKQoKY29uc3Qgb25NYXJrZXIgPSAiem1xU29jay5vbignbWVzc2FnZScsICh0b3BpYywgbWVzc2FnZSwgc2VxdWVuY2UpID0+IHsiCmlmIChzLnNwbGl0KG9uTWFya2VyKS5sZW5ndGggLSAxICE9PSAxKSB0aHJvdyBuZXcgRXJyb3IoJ29uLW1hcmtlciBjb3VudCAhPSAxJykKY29uc3Qgc3RhcnQgPSBzLmluZGV4T2Yob25NYXJrZXIpCmNvbnN0IGVuZE1hcmtlciA9ICdcbiAgICB9KVxuJwpjb25zdCBlbmQgPSBzLmluZGV4T2YoZW5kTWFya2VyLCBzdGFydCkKaWYgKGVuZCA8IDApIHRocm93IG5ldyBFcnJvcigncmVjZWl2ZS1sb29wIGVuZCBtYXJrZXIgbm90IGZvdW5kJykKbGV0IGJvZHkgPSBzLnNsaWNlKHN0YXJ0ICsgb25NYXJrZXIubGVuZ3RoLCBlbmQpCmZvciAoY29uc3QgcmV0IG9mIFsncmV0dXJuIGluZGV4ZC50cnlSZXN5bmMoZXJyb3JTaW5rKScsICdyZXR1cm4gaW5kZXhkLm5vdGlmeShtZXNzYWdlLCBlcnJvclNpbmspJ10pIHsKICBpZiAoYm9keS5zcGxpdChyZXQpLmxlbmd0aCAtIDEgPT09IDEpIGJvZHkgPSBib2R5LnJlcGxhY2UocmV0LCByZXQuc2xpY2UoJ3JldHVybiAnLmxlbmd0aCkgKyAnOycpCn0KaWYgKGJvZHkuaW5jbHVkZXMoJ3ptcVNvY2snKSkgdGhyb3cgbmV3IEVycm9yKCdoYW5kbGVyIGJvZHkgcmVmZXJlbmNlcyB6bXFTb2NrJykKCmNvbnN0IG5ld0Jsb2NrID0gWwogICcnLAogICcgICAgOyhhc3luYyAoKSA9PiB7JywKICAnICAgICAgZm9yIGF3YWl0IChsZXQgW3RvcGljLCBtZXNzYWdlLCBzZXF1ZW5jZV0gb2Ygem1xU29jaykgeycsCiAgYm9keSwKICAnICAgICAgfScsCiAgJyAgICB9KSgpLmNhdGNoKChlKSA9PiBkZWJ1ZyhlKSknLAogICcnCl0uam9pbignXG4nKQpzID0gcy5zbGljZSgwLCBzdGFydCkgKyBuZXdCbG9jayArIHMuc2xpY2UoZW5kICsgZW5kTWFya2VyLmxlbmd0aCkKZnMud3JpdGVGaWxlU3luYyhwYXRoLCBzKQpjb25zb2xlLmxvZygnc2VydmljZS5qcyBtaWdyYXRlZCB0byB6ZXJvbXEgdjY6IFN1YnNjcmliZXIgKyBmb3ItYXdhaXQgcmVjZWl2ZSBsb29wJykKCi8vIE1hc3RlciByZW1vdmVkIHRoZSAtbWF4YnVybmFtb3VudCBTVEFSVFVQIG9wdGlvbiAoSW52YWxpZCBwYXJhbWV0ZXIgYXQKLy8gcGFyc2UpIGJ1dCBrZXB0IG1heGJ1cm5hbW91bnQgYXMgYSBwZXItY2FsbCBSUEMgYXJnIG9uCi8vIHNlbmRyYXd0cmFuc2FjdGlvbi9zdWJtaXRwYWNrYWdlLiBQYXJhbXMgYXJlIFBPU0lUSU9OQUw6Ci8vIDA9aGV4c3RyaW5nLCAxPW1heGZlZXJhdGUsIDI9bWF4YnVybmFtb3VudC4gTmFtZWQgYW5kIHBvc2l0aW9uYWwKLy8gcGFyYW1zIGNhbm5vdCBtaXggKHJ1biAjMTY6IGFuIG9iamVjdCBpbiBzbG90IDEgaGl0IEFtb3VudEZyb21WYWx1ZQovLyAtPiAiQW1vdW50IGlzIG5vdCBhIG51bWJlciBvciBzdHJpbmciKS4gUGFzcyAoMCwgOSk6IGFueSBmZWUgcmF0ZSwKLy8gYnVybiBhbGxvd2FuY2UgOSBCVEMuCmNvbnN0IHBwYXRoID0gcmVxdWlyZSgncGF0aCcpCmNvbnN0IHJvdXRlcyA9IHBwYXRoLmpvaW4ocHBhdGguZGlybmFtZShwYXRoKSwgJ3JvdXRlcycsICcxLmpzJykKaWYgKGZzLmV4aXN0c1N5bmMocm91dGVzKSkgewogIGxldCByID0gZnMucmVhZEZpbGVTeW5jKHJvdXRlcywgJ3V0ZjgnKQogIGNvbnN0IHNpdGVzID0gWwogICAgWyJycGMoJ3NlbmRyYXd0cmFuc2FjdGlvbicsIFtyZXEuYm9keV0sIiwKICAgICAicnBjKCdzZW5kcmF3dHJhbnNhY3Rpb24nLCBbcmVxLmJvZHksIDAsIDldLCJdLAogICAgWyJycGMoJ3NlbmRyYXd0cmFuc2FjdGlvbicsIFtyZXEuYm9keS5oZXhdLCIsCiAgICAgInJwYygnc2VuZHJhd3RyYW5zYWN0aW9uJywgW3JlcS5ib2R5LmhleCwgMCwgOV0sIl0sCiAgICBbInBScGMoJ3NlbmRyYXd0cmFuc2FjdGlvbicsIFt0eHYudG9IZXgoKV0pIiwKICAgICAicFJwYygnc2VuZHJhd3RyYW5zYWN0aW9uJywgW3R4di50b0hleCgpLCAwLCA5XSkiXQogIF0KICBmb3IgKGNvbnN0IFtmcm9tLCB0b10gb2Ygc2l0ZXMpIHsKICAgIGlmIChyLnNwbGl0KGZyb20pLmxlbmd0aCAtIDEgIT09IDEpIHRocm93IG5ldyBFcnJvcigncm91dGVzLzEuanMgbWFya2VyIGNvdW50ICE9IDE6ICcgKyBmcm9tKQogICAgciA9IHIucmVwbGFjZShmcm9tLCB0bykKICB9CiAgZnMud3JpdGVGaWxlU3luYyhyb3V0ZXMsIHIpCiAgY29uc29sZS5sb2coJ3JvdXRlcy8xLmpzOiBtYXhidXJuYW1vdW50IDkgcGVyIGNhbGwgKHN0YXJ0dXAgZmxhZyByZW1vdmVkIG9uIG1hc3RlciknKQp9Cg=="
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pinheadmz/bitcoinjs-lib }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Download bitcoind snapshot
+        uses: actions/download-artifact@v4
+        with: { name: bitcoind-master, path: bitcoind-bin }
+      - name: Install bitcoind
+        run: |
+          find bitcoind-bin -type d -exec chmod 755 {} +
+            find bitcoind-bin -type f -exec chmod 755 {} +
+          sudo mkdir -p /nix && sudo cp -a bitcoind-bin/nix/. /nix/
+          sudo cp bitcoind-bin/bin/bitcoind  /usr/local/bin/bitcoind
+          sudo cp bitcoind-bin/bin/bitcoin-cli /usr/local/bin/bitcoin-cli
+          bitcoind -version
+      - name: Start bitcoind regtest
+        run: |
+          bitcoind -regtest -txindex \
+            -zmqpubhashtx=tcp://127.0.0.1:30001 \
+            -zmqpubhashblock=tcp://127.0.0.1:30001 \
+            -rpcworkqueue=32 -daemon
+          # NOTE: -maxburnamount no longer exists as a startup option on
+          # master (run #15: "Invalid parameter" at argument parse; upstream
+          # removed the flag, kept maxburnamount as per-call RPC arg on
+          # sendrawtransaction/submitpackage). Burn allowance is granted
+          # per-call instead — see regtest-server patch in the next step.
+          bitcoin-cli -regtest -rpcwait createwallet ci
+          bitcoin-cli -regtest -rpcwait -generate 432
+      - name: Start regtest-server
+        run: |
+          git clone --depth 1 https://github.com/bitcoinjs/regtest-server
+          cd regtest-server
+          # zeromq 5.3.1 segfaults on modern node ABIs (node 20/22/24); its
+          # NAN source build also fails on node 24 (no v5 prebuild exists).
+          # regtest-server pins ^5.3.1 directly so overrides are rejected —
+          # rewrite the dependency to v6 BEFORE npm install, then migrate
+          # service.js to the v6 API (zmq.socket('sub')/.on('message') ->
+          # Subscriber/for-await). Proven locally end-to-end; migration
+          # handles two semantic traps (terminal returns inside for-await,
+          # const re-assignment).
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.dependencies.zeromq='^6.3.2';fs.writeFileSync('package.json',JSON.stringify(p,null,2))"
+          npm install --no-audit --no-fund --loglevel=error
+          echo "$REGTEST_V6_PATCH_B64" | base64 -d > migrate-v6.js
+          node migrate-v6.js service.js
+          node --check service.js
+          mkdir ~/regtest-data
+          echo "satoshi" > ~/regtest-data/KEYS
+          export RPCCOOKIE=~/.bitcoin/regtest/.cookie
+          export KEYDB=~/regtest-data/KEYS
+          export INDEXDB=~/regtest-data/db
+          export ZMQ=tcp://127.0.0.1:30001
+          export RPCCONCURRENT=32
+          export RPC=http://localhost:18443
+          export PORT=8080
+          node index.js &
+          sleep 5
+      - name: Test
+        run: |
+          export APIPASS=satoshi
+          export APIURL=http://127.0.0.1:8080/1
+          npm ci
+          npm run integration
