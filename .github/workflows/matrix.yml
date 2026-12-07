@@ -32,6 +32,8 @@ jobs:
         run: |
           gh api repos/bitcoin/bitcoin/commits/master \
             --jq '"master: \(.sha[0:12]) \(.commit.committer.date)"' | tee master.txt
+      - name: Check out repository (for the vendored fetch script)
+        uses: actions/checkout@v4
       - name: Extract bitcoind binaries + nix closure
         run: |
           # Vendored snapshot tool (formerly fetched at runtime from the
