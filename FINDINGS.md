@@ -36,7 +36,10 @@ fixed), **not impacted** (checked at release, passes).
   [confirmation run 47921119634](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47921119634) ·
   nightly master-matrix job 146782288078 (run
   [#18](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47863041954)),
-  8 failures → same 4 API changes
+  8 failures → same 4 API changes ·
+  [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
+  (job 147012429990), 8 `blockchain.rs` failures → same 4 API changes
+- **Last verified:** 2026-12-08 (bitcoin-interop run 47929033777)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -84,7 +87,12 @@ fixed), **not impacted** (checked at release, passes).
   `encryptwallet` behind `-deprecatedrpc=encryptwallet`; eclair master's
   BitcoinCoreClientSpec hits RPC -32 at the call site.
 - **Failing run (master matrix):** job logs within
-  [run #8](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47237247347) era
+  [run #8](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47237247347) era ·
+  [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
+  (job 147012430005): `BitcoinCoreClientSpec · "encrypt wallet"` →
+  `JsonRPCError … Start bitcoind with the '-deprecatedrpc=encryptwallet' option (code: -32)`
+- **Last verified:** 2026-12-08 (bitcoin-interop run 47929033777; eclair
+  master 0.15.0-SNAPSHOT vs bitcoind master)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
   [47912328978](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47912328978),
