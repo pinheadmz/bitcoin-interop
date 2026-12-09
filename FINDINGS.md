@@ -38,8 +38,10 @@ fixed), **not impacted** (checked at release, passes).
   [#18](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47863041954)),
   8 failures → same 4 API changes ·
   [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
-  (job 147012429990), 8 `blockchain.rs` failures → same 4 API changes
-- **Last verified:** 2026-12-08 (bitcoin-interop run 47929033777)
+  (job 147012429990), 8 `blockchain.rs` failures → same 4 API changes ·
+  [bitcoin-interop nightly run 48097279188](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48097279188)
+  (job 147587098432), same 8 `blockchain.rs` failures → same 4 API changes
+- **Last verified:** 2026-12-09 (bitcoin-interop run 48097279188)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -90,14 +92,48 @@ fixed), **not impacted** (checked at release, passes).
   [run #8](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47237247347) era ·
   [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
   (job 147012430005): `BitcoinCoreClientSpec · "encrypt wallet"` →
-  `JsonRPCError … Start bitcoind with the '-deprecatedrpc=encryptwallet' option (code: -32)`
-- **Last verified:** 2026-12-08 (bitcoin-interop run 47929033777; eclair
+  `JsonRPCError … Start bitcoind with the '-deprecatedrpc=encryptwallet' option (code: -32)` ·
+  [bitcoin-interop nightly run 48097279188](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48097279188)
+  (job 147587098348): same `BitcoinCoreClientSpec · "encrypt wallet"` →
+  `JsonRPCError … (code: -32)` (eclair master 0.15.0-SNAPSHOT vs bitcoind master)
+- **Last verified:** 2026-12-09 (bitcoin-interop run 48097279188; eclair
   master 0.15.0-SNAPSHOT vs bitcoind master)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
   [47912328978](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47912328978),
   [47921119634](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47921119634))
 - **Status:** **not impacted at release** — applies to eclair master only
+
+## F5 — eclair (master): dual-funding rejects `txaddoutput` with premature `txcomplete`
+
+- **App:** [ACINQ/eclair](https://github.com/ACINQ/eclair)
+- **Pair:** eclair master 0.15.0-SNAPSHOT vs bitcoind **master** (fails on
+  bitcoind 31.x-era master images and current master alike)
+- **First seen:** master matrix, 2026-12-06 (job logs confirmed as far back as
+  2026-12-07 runs; absent from the filed findings until 2026-12-09)
+- **Signature:** `InteractiveTxBuilderSpec` and
+  `InteractiveTxBuilderWithEclairSignerSpec` ·
+  `fund transaction with previous inputs (with new inputs)` —
+  `c.isInstance(msg) was false expected class TxComplete, found class
+  TxAddOutput (…,6,…)` at InteractiveTxBuilderSpec.scala:283, ×2 specs.
+  Co-fails in the same job: F4 (`encrypt wallet`, ×1 spec; the signer-spec
+  copy is canceled via shared fixture). Suite totals: 2462 passed / 3 failed
+  / 6 canceled.
+- **Failing runs:**
+  [bitcoin-core-docker master-matrix job 146782288096](https://github.com/pinheadmz/bitcoin-core-docker/actions/jobs/146782288096)
+  (run [#18](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47863041954)) ·
+  [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
+  (job 147012430005) ·
+  [bitcoin-interop nightly run 48097279188](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48097279188)
+  (job 147587098348), reproducible ×3
+- **Last verified:** 2026-12-09 (bitcoin-interop run 48097279188)
+- **Status:** **open** — upstream issue pending
+- **Root-cause hypothesis:** in the "previous inputs + new inputs" funding
+  path, eclair master's remote peer answers `tx_add_output` where the
+  initiating side expects `tx_complete` — a message-ordering/state regression
+  in the dual-funding negotiation for the both-sides-contribute case,
+  exercised only with 34-byte taproot funding scripts (0x0020/0x5120 witness
+  programs); app-side, bitcoind-agnostic.
 
 ---
 
