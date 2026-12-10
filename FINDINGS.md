@@ -40,8 +40,12 @@ fixed), **not impacted** (checked at release, passes).
   [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
   (job 147012429990), 8 `blockchain.rs` failures → same 4 API changes ·
   [bitcoin-interop nightly run 48097279188](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48097279188)
-  (job 147587098432), same 8 `blockchain.rs` failures → same 4 API changes
-- **Last verified:** 2026-12-09 (bitcoin-interop run 48097279188)
+  (job 147587098432), same 8 `blockchain.rs` failures → same 4 API changes ·
+  [bitcoin-interop nightly run 48370211667](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48370211667)
+  (job 148540393699), 8 `blockchain.rs` failures (34 passed/8 failed):
+  4× `vsize_adjusted`, 2× `last_block_announcement` (lib.rs:114:48),
+  1× assumeutxo fixture-hash pin → same 4 API changes
+- **Last verified:** 2026-12-10 (bitcoin-interop run 48370211667)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -95,8 +99,12 @@ fixed), **not impacted** (checked at release, passes).
   `JsonRPCError … Start bitcoind with the '-deprecatedrpc=encryptwallet' option (code: -32)` ·
   [bitcoin-interop nightly run 48097279188](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48097279188)
   (job 147587098348): same `BitcoinCoreClientSpec · "encrypt wallet"` →
-  `JsonRPCError … (code: -32)` (eclair master 0.15.0-SNAPSHOT vs bitcoind master)
-- **Last verified:** 2026-12-09 (bitcoin-interop run 48097279188; eclair
+  `JsonRPCError … (code: -32)` (eclair master 0.15.0-SNAPSHOT vs bitcoind master) ·
+  [bitcoin-interop nightly run 48370211667](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48370211667)
+  (job 148540393592): `BitcoinCoreClientSpec.scala:77` "encrypt wallet" →
+  `JsonRPCError: DEPRECATION WARNING … (code: -32)` (eclair master
+  0.15.0-SNAPSHOT vs bitcoind master; suite 2465 run / 3 failed / 6 canceled)
+- **Last verified:** 2026-12-10 (bitcoin-interop run 48370211667; eclair
   master 0.15.0-SNAPSHOT vs bitcoind master)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
@@ -125,8 +133,13 @@ fixed), **not impacted** (checked at release, passes).
   [bitcoin-interop nightly run 47929033777](https://github.com/pinheadmz/bitcoin-interop/actions/runs/47929033777)
   (job 147012430005) ·
   [bitcoin-interop nightly run 48097279188](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48097279188)
-  (job 147587098348), reproducible ×3
-- **Last verified:** 2026-12-09 (bitcoin-interop run 48097279188)
+  (job 147587098348) ·
+  [bitcoin-interop nightly run 48370211667](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48370211667)
+  (job 148540393592), reproducible ×4 — `InteractiveTxBuilderSpec` and
+  `InteractiveTxBuilderWithEclairSignerSpec` · "fund transaction with previous
+  inputs (with new inputs)" → `TxComplete, found … TxAddOutput(…6,… 34-byte
+  0x0020… script)` (signer-spec copy canceled via shared fixture)
+- **Last verified:** 2026-12-10 (bitcoin-interop run 48370211667)
 - **Status:** **open** — upstream issue pending
 - **Root-cause hypothesis:** in the "previous inputs + new inputs" funding
   path, eclair master's remote peer answers `tx_add_output` where the
