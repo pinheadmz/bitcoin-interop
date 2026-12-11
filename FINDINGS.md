@@ -44,8 +44,11 @@ fixed), **not impacted** (checked at release, passes).
   [bitcoin-interop nightly run 48370211667](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48370211667)
   (job 148540393699), 8 `blockchain.rs` failures (34 passed/8 failed):
   4× `vsize_adjusted`, 2× `last_block_announcement` (lib.rs:114:48),
-  1× assumeutxo fixture-hash pin → same 4 API changes
-- **Last verified:** 2026-12-10 (bitcoin-interop run 48370211667)
+  1× assumeutxo fixture-hash pin → same 4 API changes ·
+  [bitcoin-interop nightly run 48634259254](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48634259254)
+  (job 149466483107), same 8 `blockchain.rs` failures (34 passed/8 failed) →
+  same 4 API changes
+- **Last verified:** 2026-12-11 (bitcoin-interop run 48634259254)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -103,9 +106,12 @@ fixed), **not impacted** (checked at release, passes).
   [bitcoin-interop nightly run 48370211667](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48370211667)
   (job 148540393592): `BitcoinCoreClientSpec.scala:77` "encrypt wallet" →
   `JsonRPCError: DEPRECATION WARNING … (code: -32)` (eclair master
-  0.15.0-SNAPSHOT vs bitcoind master; suite 2465 run / 3 failed / 6 canceled)
-- **Last verified:** 2026-12-10 (bitcoin-interop run 48370211667; eclair
-  master 0.15.0-SNAPSHOT vs bitcoind master)
+  0.15.0-SNAPSHOT vs bitcoind master; suite 2465 run / 3 failed / 6 canceled) ·
+  [bitcoin-interop nightly run 48634259254](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48634259254)
+  (job 149466482992): `encrypt wallet` still fails under the F6 wholesale
+  cascade (`Deprecated "replaceable" argument` ×534 dominates; 4
+  encryptwallet hits) — eclair master 0.15.0-SNAPSHOT vs bitcoind master
+- **Last verified:** 2026-12-11 (bitcoin-interop run 48634259254)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
   [47912328978](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47912328978),
@@ -138,9 +144,16 @@ fixed), **not impacted** (checked at release, passes).
   (job 148540393592), reproducible ×4 — `InteractiveTxBuilderSpec` and
   `InteractiveTxBuilderWithEclairSignerSpec` · "fund transaction with previous
   inputs (with new inputs)" → `TxComplete, found … TxAddOutput(…6,… 34-byte
-  0x0020… script)` (signer-spec copy canceled via shared fixture)
-- **Last verified:** 2026-12-10 (bitcoin-interop run 48370211667)
-- **Status:** **open** — upstream issue pending
+  0x0020… script)` (signer-spec copy canceled via shared fixture) ·
+  [bitcoin-interop nightly run 48634259254](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48634259254)
+  (job 149466482992): both specs still fail but the original `TxAddOutput`
+  assertion is now MASKED by the F6 bip125 deprecation cascade (0
+  `TxAddOutput` hits in the log; failure count 3 → 594) — can't confirm or
+  refute the eclair-side regression from this run
+- **Last verified:** 2026-12-11 (masked; original signature last confirmed
+  2026-12-10, run 48370211667)
+- **Status:** **open** — upstream issue pending (masked by F6 as of
+  2026-12-11)
 - **Root-cause hypothesis:** in the "previous inputs + new inputs" funding
   path, eclair master's remote peer answers `tx_add_output` where the
   initiating side expects `tx_complete` — a message-ordering/state regression
@@ -150,8 +163,63 @@ fixed), **not impacted** (checked at release, passes).
 
 ---
 
+## F6 — eclair (master): wholesale cascade from bitcoind deprecating `sendrawtransaction`'s `replaceable` argument
+
+- **App:** [ACINQ/eclair](https://github.com/ACINQ/eclair)
+- **Pair:** eclair master 0.15.0-SNAPSHOT vs bitcoind **master**
+- **First seen:** master matrix, 2026-12-10
+- **Signature:** eclair integration suite collapse from ~3 failed (2026-12-09,
+  run 48370211667) to **594 `*** FAILED ***`** (run 48634259254) after
+  bitcoind master removed/began hard-erroring the `replaceable` argument of
+  `sendrawtransaction`: `JsonRPCError: Deprecated "replaceable" argument
+  passed. Run with -deprecatedrpc=bip125 (code: -32)` ×534 in the job log.
+  Eclair's NodeRpcClient passes `replaceable` on funding/broadcast calls, so
+  nearly every funding→broadcast path fails. F4 and F5 still co-fail inside
+  this cascade.
+- **Failing runs:**
+  [bitcoin-interop nightly run 48634259254](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48634259254)
+  (job 149466482992)
+- **Last verified:** 2026-12-11
+- **Status:** **open**
+- **Root-cause hypothesis:** bitcoind master (bitcoin/bitcoin PR converting
+  bip125 opt-in-replaceability RPC args to `-deprecatedrpc=bip125`) turned the
+  previously warning-only `replaceable` argument into an RPC error (code -32);
+  eclair master's `NodeRpcClient` still sends it unconditionally → every
+  funding/broadcast RPC fails. Fix is app-side (drop the argument or gate it),
+  or CI images could enable `-deprecatedrpc=bip125` transitionally.
+
+---
+
+## F7 — bitcoinjs-lib: regtest-server HTTP bridge returns 400 to every broadcast on new bitcoind master
+
+- **App:** [bitcoinjs-lib](https://github.com/bitcoinjs/bitcoinjs-lib)
+- **Pair:** bitcoinjs master vs bitcoind **master** (green on the same code
+  against bitcoind 32.x in the Dec-10 release matrix)
+- **First seen:** master matrix, 2026-12-10
+- **Signature:** all 45 "broadcast via 3PBP" mocha tests fail with
+  `Error: Bad Request` from the regtest-server JSON-RPC-over-HTTP bridge
+  (`dhttp/200.js:9`); startup, mining, and offline tests all pass. Final
+  mocha summary: 20 passing / 45 failing. The only `sendrawtransaction`-touching path errors out — server
+  stdout shows no crash, so the 400s are the bridge relaying a bitcoind RPC
+  rejection (consistent with the same F6 `replaceable`-argument removal: the
+  bridge's broadcast path triggers it) rather than a harness wiring failure.
+- **Failing runs:**
+  [bitcoin-interop nightly run 48634259254](https://github.com/pinheadmz/bitcoin-interop/actions/runs/48634259254)
+  (job 149466483111)
+- **Last verified:** 2026-12-11
+- **Status:** **open**
+- **Root-cause hypothesis:** same bitcoind-master bip125 deprecation as F6
+  hitting the regtest-server bridge's `sendrawtransaction` call (which passes
+  `replaceable`/maxfeerate args the new master rejects) — both new Dec-10
+  failures share one upstream trigger.
+
+---
+
 ## Clean slate (no findings)
 
 lnd master-vs-master (nightly, run #18), electrs (v0.12.1, both matrices),
-rpc-bitcoin (fork main, both matrices), bitcoinjs (post-mitigation), eclair
-v0.14.8 vs 32.1, matrix scaffold jobs (resolve/extract).
+rpc-bitcoin (fork main, both matrices), eclair v0.14.8 vs 32.1, matrix
+scaffold jobs (resolve/extract). bitcoinjs remains green vs bitcoind 32.x
+(release matrix) but now fails on master via F7; lnd green in 48634259254
+(F2 signature requires specific replaced-tx mempool scenario, not exercised
+there since the lnd job passed).
