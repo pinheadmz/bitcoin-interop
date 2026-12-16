@@ -60,8 +60,11 @@ fixed), **not impacted** (checked at release, passes).
   (job 152030826568), same 8 `blockchain.rs` failures (34 passed/8 failed)
   (4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
   lib.rs:114:48, 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin) →
+  same 4 API changes ·
+  [bitcoin-interop nightly run 49684793343](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49684793343)
+  (job 153043430189), same 8 `blockchain.rs` failures (34 passed/8 failed) →
   same 4 API changes
-- **Last verified:** 2026-12-14 (bitcoin-interop run 49395410135)
+- **Last verified:** 2026-12-16 (bitcoin-interop run 49684793343)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -135,8 +138,12 @@ fixed), **not impacted** (checked at release, passes).
   [bitcoin-interop nightly run 49395410135](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49395410135)
   (job 152030826323): `encrypt wallet` → `JsonRPCError … (code: -32)` again
   (2 failed + 1 canceled copies), eclair master 0.15.0-SNAPSHOT vs bitcoind
-  master
-- **Last verified:** 2026-12-14 (bitcoin-interop run 49395410135)
+  master ·
+  [bitcoin-interop nightly run 49684793343](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49684793343)
+  (job 153043430366): `BitcoinCoreClientSpec.scala:77` "encrypt wallet" →
+  `JsonRPCError: DEPRECATION WARNING … (code: -32)` (2 failed + 1 canceled
+  copies), eclair master 0.15.0-SNAPSHOT vs bitcoind master
+- **Last verified:** 2026-12-16 (bitcoin-interop run 49684793343)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
   [47912328978](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47912328978),
@@ -186,8 +193,12 @@ fixed), **not impacted** (checked at release, passes).
   `replaceable` -32 from `BitcoindService.sendToAddress`) ·
   [bitcoin-interop nightly run 49395410135](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49395410135)
   (job 152030826323): "(with new inputs)" spec copy still fails ×2, still
-  MASKED by F6 (0 `TxAddOutput` hits)
-- **Last verified:** 2026-12-14 (masked; original signature last confirmed
+  MASKED by F6 (0 `TxAddOutput` hits) ·
+  [bitcoin-interop nightly run 49684793343](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49684793343)
+  (job 153043430366): "(with new inputs)" spec copy (InteractiveTxBuilderSpec,
+  fails in fixture via addUtxo F6 -32) ×4 across spec copies, still MASKED by
+  F6 (0 `TxAddOutput` hits)
+- **Last verified:** 2026-12-16 (masked; original signature last confirmed
   2026-12-10, run 48370211667)
 - **Status:** **open** — upstream issue pending (masked by F6 as of
   2026-12-11)
@@ -227,8 +238,12 @@ fixed), **not impacted** (checked at release, passes).
   [bitcoin-interop nightly run 49395410135](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49395410135)
   (job 152030826323): ×492 (`Deprecated "replaceable" argument passed. Run
   with -deprecatedrpc=bip125 startup option to use it. (code: -32)`), suite
+  `*** 297 TESTS FAILED ***` — still open ·
+  [bitcoin-interop nightly run 49684793343](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49684793343)
+  (job 153043430366): ×534 (`Deprecated "replaceable" argument passed. Run
+  with -deprecatedrpc=bip125 startup option to use it. (code: -32)`), suite
   `*** 297 TESTS FAILED ***` — still open
-- **Last verified:** 2026-12-14 (bitcoin-interop run 49395410135)
+- **Last verified:** 2026-12-16 (bitcoin-interop run 49684793343)
 - **Status:** **open**
 - **Root-cause hypothesis:** bitcoind master (bitcoin/bitcoin PR converting
   bip125 opt-in-replaceability RPC args to `-deprecatedrpc=bip125`) turned the
@@ -262,8 +277,11 @@ fixed), **not impacted** (checked at release, passes).
   `Error: Bad Request` from `dhttp/200.js:9` — all broadcast-via-3PBP tests ·
   [bitcoin-interop nightly run 49395410135](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49395410135)
   (job 152030826336), identical 20 passing / 45 failing, 45×
-  `Error: Bad Request` — unchanged
-- **Last verified:** 2026-12-14 (bitcoin-interop run 49395410135)
+  `Error: Bad Request` — unchanged ·
+  [bitcoin-interop nightly run 49684793343](https://github.com/pinheadmz/bitcoin-interop/actions/runs/49684793343)
+  (job 153043430386), identical 20 passing / 45 failing, 45×
+  `Error: Bad Request` from `dhttp/200.js:9` — unchanged
+- **Last verified:** 2026-12-16 (bitcoin-interop run 49684793343)
 - **Status:** **open**
 - **Root-cause hypothesis:** same bitcoind-master bip125 deprecation as F6
   hitting the regtest-server bridge's `sendrawtransaction` call (which passes
