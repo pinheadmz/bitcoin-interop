@@ -80,8 +80,14 @@ fixed), **not impacted** (checked at release, passes).
   job 156171330138), same 8 `blockchain.rs` failures (34 passed/8 failed)
   (4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
   (lib.rs:114:48), 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin) →
+  same 4 API changes ·
+  2026-12-21 (run
+  [50796792906](https://github.com/pinheadmz/bitcoin-interop/actions/runs/50796792906),
+  job 156760863570), same 8 `blockchain.rs` failures (34 passed/8 failed)
+  (4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
+  (lib.rs:114:48), 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin) →
   same 4 API changes
-- **Last verified:** 2026-12-20 (bitcoin-interop run 50612286885)
+- **Last verified:** 2026-12-21 (bitcoin-interop run 50796792906)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -367,8 +373,12 @@ fixed), **not impacted** (checked at release, passes).
   2026-12-20 (run
   [50612286885](https://github.com/pinheadmz/bitcoin-interop/actions/runs/50612286885),
   job 156171330168): identical 20 passing / 45 failing, 45×
+  `Error: Bad Request` from `dhttp/200.js:9` — unchanged ·
+  2026-12-21 (run
+  [50796792906](https://github.com/pinheadmz/bitcoin-interop/actions/runs/50796792906),
+  job 156760863663): identical 20 passing / 45 failing, 45×
   `Error: Bad Request` from `dhttp/200.js:9` — unchanged
-- **Last verified:** 2026-12-20 (bitcoin-interop run 50612286885)
+- **Last verified:** 2026-12-21 (bitcoin-interop run 50796792906)
 - **Status:** **open**
 - **Root-cause hypothesis:** same bitcoind-master bip125 deprecation as F6
   hitting the regtest-server bridge's `sendrawtransaction` call (which passes
