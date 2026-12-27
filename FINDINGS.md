@@ -97,8 +97,14 @@
   job 160075293149), same 8 `blockchain.rs` failures (34 passed/8 failed)
   (4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
   (lib.rs:114:48), 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin) →
+  same 4 API changes ·
+  2026-12-26 (run
+  [51939163441](https://github.com/pinheadmz/bitcoin-interop/actions/runs/51939163441),
+  job 160585679877), same 8 `blockchain.rs` failures (34 passed/8 failed)
+  (4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
+  (lib.rs:114:48), 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin) →
   same 4 API changes
-- **Last verified:** 2026-12-25 (bitcoin-interop run 51779389520)
+- **Last verified:** 2026-12-26 (bitcoin-interop run 51939163441)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -222,9 +228,16 @@
   job 160075293187): `encrypt wallet` → `JsonRPCError: DEPRECATION WARNING …
   (code: -32)` x2 failed (BitcoinCoreClientSpec +
   BitcoinCoreClientWithEclairSignerSpec copies) + 2 canceled; suite `*** 297
-  TESTS FAILED ***` under the F6 cascade, eclair master 0.15.0-SNAPSHOT vs
+  TESTS FAILED ***` under the F6 cascade, eclair master 0.15.0-SNAPSHOT vs.
+  bitcoind master ·
+  2026-12-26 (run
+  [51939163441](https://github.com/pinheadmz/bitcoin-interop/actions/runs/51939163441),
+  job 160585679887): `encrypt wallet` → `JsonRPCError: DEPRECATION WARNING …
+  (code: -32)` x2 failed (BitcoinCoreClientSpec +
+  BitcoinCoreClientWithEclairSignerSpec copies) + 2 canceled; suite `*** 297
+  TESTS FAILED ***` under the F6 cascade, eclair master 0.15.0-SNAPSHOT vs.
   bitcoind master
-- **Last verified:** 2026-12-25 (bitcoin-interop run 51779389520)
+- **Last verified:** 2026-12-26 (bitcoin-interop run 51939163441)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
   [47912328978](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47912328978),
@@ -318,8 +331,14 @@
   [51779389520](https://github.com/pinheadmz/bitcoin-interop/actions/runs/51779389520),
   job 160075293187): "(with new inputs)" copies (regular + splice variants,
   ×8 FAILED/CANCELED lines) fail again surfacing as F6's `replaceable` -32
-  (0 `TxAddOutput` hits) — still MASKED, can't confirm or refute
-- **Last verified:** 2026-12-25 (masked; original signature last confirmed
+  (0 `TxAddOutput` hits) — still MASKED, can't confirm or refute ·
+  2026-12-26 (run
+  [51939163441](https://github.com/pinheadmz/bitcoin-interop/actions/runs/51939163441),
+  job 160585679887): "(with new inputs)" copies (regular + splice variants,
+  ×4) fail again surfacing as F6's `replaceable` -32 from
+  `InteractiveTxBuilderSpec.addUtxo` (0 `TxAddOutput` hits) — still MASKED,
+  can't confirm or refute
+- **Last verified:** 2026-12-26 (masked; original signature last confirmed
   2026-12-10, run 48370211667)
 - **Status:** **open** — upstream issue pending (masked by F6 as of
   2026-12-11)
