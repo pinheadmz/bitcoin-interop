@@ -133,8 +133,14 @@
   job 163988010085), same 8 `blockchain.rs` failures (34 passed/8 failed)
   (4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
   (lib.rs:114:48), 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin) →
+  same 4 API changes ·
+  2027-01-01 (run
+  [53141940431](https://github.com/pinheadmz/bitcoin-interop/actions/runs/53141940431),
+  job 164561630129), same 8 `blockchain.rs` failures (34 passed/8 failed):
+  4× `vsize_adjusted` unknown-field, 2× `last_block_announcement`
+  (lib.rs:114:48), 1× missing `fullrbf`, 1× assumeutxo fixture-hash pin →
   same 4 API changes
-- **Last verified:** 2026-12-31 (bitcoin-interop run 52965297815)
+- **Last verified:** 2027-01-01 (bitcoin-interop run 53141940431)
 - **Status:** **open** — issue batch pending upstream
 
 ## F2 — lnd (v0.21.8-beta): harness expects replaced tx to leave mempool
@@ -157,6 +163,11 @@
   (deterministic repro)
 - **Status:** **open** — investigation candidate (32.1-vs-master mempolicy
   divergence); harness-side assert, upstream issue pending
+- **Note:** 2027-01-01 nightly (run
+  [53141940431](https://github.com/pinheadmz/bitcoin-interop/actions/runs/53141940431)):
+  lnd passed all four tranches (4× "tranche N finished, tested 88-89 cases"
+  → PASS), so the F2 signature was again not exercised — this is consistent
+  with the F2 memo (lnd green in run 48634259254), not a fix confirmation.
 
 ## F3 — bitcoinjs-lib: regtest-server starts bitcoind with removed `-maxburnamount` flag
 
@@ -293,12 +304,20 @@
   job 163988010137: `encrypt wallet` ×2 failed + ×2 canceled copies —
   BitcoinCoreClientSpec + BitcoinCoreClientWithEclairSignerSpec via signer
   fixture; suite completed 2168 passed / 297 failed / 6 canceled,
-  eclair master 0.15.0-SNAPSHOT vs bitcoind master
-- **Last verified:** 2026-12-31 (bitcoin-interop run 52965297815, job
-  163988010137: `encrypt wallet` ×2 failed + ×2 canceled copies —
-  BitcoinCoreClientSpec + BitcoinCoreClientWithEclairSignerSpec via signer
-  fixture; suite completed 2168 passed / 297 failed / 6 canceled,
-  eclair master 0.15.0-SNAPSHOT vs bitcoind master)
+  eclair master 0.15.0-SNAPSHOT vs bitcoind master ·
+  2027-01-01 (run
+  [53141940431](https://github.com/pinheadmz/bitcoin-interop/actions/runs/53141940431),
+  job 164561630089: `encrypt wallet` ×2 failed (BitcoinCoreClientSpec +
+  BitcoinCoreClientWithEclairSignerSpec copy canceled via signer fixture) +
+  ×2 additional cancel marks; 0x0020 grep hits counted in the raw log are
+  hex-noise false positives, not present in any failing assertion — suite
+  completed 2168 passed / 297 failed / 6 canceled, eclair master
+  0.15.0-SNAPSHOT vs bitcoind master
+- **Last verified:** 2027-01-01 (bitcoin-interop run 53141940431, job
+  164561630089: `encrypt wallet` ×2 failed (BitcoinCoreClientSpec +
+  BitcoinCoreClientWithEclairSignerSpec copy canceled via signer fixture),
+  suite completed 2168 passed / 297 failed / 6 canceled, eclair master
+  0.15.0-SNAPSHOT vs bitcoind master)
 - **Release check:** eclair **v0.14.8 has zero `encryptwallet` references** —
   release matrix runs green (runs
   [47912328978](https://github.com/pinheadmz/bitcoin-core-docker/actions/runs/47912328978),
@@ -427,8 +446,15 @@
   job 163988010137): "(with new inputs)" copies fail again (×8 FAILED lines,
   regular + splice variants across spec copies, surfacing as F6's
   `replaceable` -32; 0 `TxAddOutput` hits) — still MASKED, can't confirm or
-  refute
-- **Last verified:** 2026-12-31 (masked; original signature last confirmed
+  refute ·
+  2027-01-01 (run
+  [53141940431](https://github.com/pinheadmz/bitcoin-interop/actions/runs/53141940431),
+  job 164561630089): "(with new inputs)" copies fail again (×4 FAILED lines,
+  regular + splice variants across spec copies; the 34-byte 0x0020 script
+  variant was not exercised in this run) — still MASKED by F6's `replaceable`
+  -32 from `InteractiveTxBuilderSpec.addUtxo` (0 `TxAddOutput` hits in failing
+  assertions), can't confirm or refute
+- **Last verified:** 2027-01-01 (masked; original signature last confirmed
   2026-12-10, run 48370211667)
 - **Status:** **open** — upstream issue pending (masked by F6 as of
   2026-12-11)
@@ -541,8 +567,13 @@
   [52965297815](https://github.com/pinheadmz/bitcoin-interop/actions/runs/52965297815),
   job 163988010137): ×534 (`Deprecated "replaceable" argument passed. Run
   with -deprecatedrpc=bip125 startup option to use it. (code: -32)`), suite
+  2168 passed / 297 failed / 6 canceled, no harness flake today — still open ·
+  2027-01-01 (run
+  [53141940431](https://github.com/pinheadmz/bitcoin-interop/actions/runs/53141940431),
+  job 164561630089): ×534 (`Deprecated "replaceable" argument passed. Run
+  with -deprecatedrpc=bip125 startup option to use it. (code: -32)`), suite
   2168 passed / 297 failed / 6 canceled, no harness flake today — still open
-- **Last verified:** 2026-12-31 (bitcoin-interop run 52965297815)
+- **Last verified:** 2027-01-01 (bitcoin-interop run 53141940431)
 - **Status:** **open**
 - **Root-cause hypothesis:** bitcoind master (bitcoin/bitcoin PR converting
   bip125 opt-in-replaceability RPC args to `-deprecatedrpc=bip125`) turned the
@@ -632,8 +663,12 @@
   2026-12-31 (run
   [52965297815](https://github.com/pinheadmz/bitcoin-interop/actions/runs/52965297815),
   job 163988010128): identical 20 passing / 45 failing, 45×
+  `Error: Bad Request` from `dhttp/200.js:9` — unchanged ·
+  2027-01-01 (run
+  [53141940431](https://github.com/pinheadmz/bitcoin-interop/actions/runs/53141940431),
+  job 164561630193): identical 20 passing / 45 failing, 45×
   `Error: Bad Request` from `dhttp/200.js:9` — unchanged
-- **Last verified:** 2026-12-31 (bitcoin-interop run 52965297815)
+- **Last verified:** 2027-01-01 (bitcoin-interop run 53141940431)
 - **Status:** **open**
 - **Root-cause hypothesis:** same bitcoind-master bip125 deprecation as F6
   hitting the regtest-server bridge's `sendrawtransaction` call (which passes
@@ -644,7 +679,8 @@
 
 ## Clean slate (no findings)
 
-lnd master-vs-master (nightly, run #18), electrs (v0.12.1, both matrices),
+lnd master-vs-master (nightly; passed again 2027-01-01, run 53141940431),
+electrs (v0.12.1, both matrices),
 rpc-bitcoin (fork main, both matrices), eclair v0.14.8 vs 32.1, matrix
 scaffold jobs (resolve/extract). bitcoinjs remains green vs bitcoind 32.x
 (release matrix) but now fails on master via F7; lnd green in 48634259254
